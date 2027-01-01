@@ -20,14 +20,14 @@
 # stops if a download does not have the checksum written here. To
 # update: change VWSM_VERSION and both checksums, from SHA256SUMS of
 # the release.
-ARG VWSM_VERSION=0.1.0
+ARG VWSM_VERSION=0.2.0
 FROM scratch AS vwsm-amd64
 ARG VWSM_VERSION
-ADD --checksum=sha256:0daa373c817f08976eb48ebacc492e853f76f13582388c6fc6eb841e0f301187 \
+ADD --checksum=sha256:0acc961f07c7f88f8dea643fddf0b96bfb726c3887a501707be8dd968f51df2a \
     https://github.com/j551n-ncloud/vaultwarden-sm-tools/releases/download/vwsm-${VWSM_VERSION}/vwsm-linux-amd64 /vwsm
 FROM scratch AS vwsm-arm64
 ARG VWSM_VERSION
-ADD --checksum=sha256:9dcf8eb1ec49f6d398b58c0189adc8c63117b062ffac4eae33587ee1bbfca075 \
+ADD --checksum=sha256:2e14a080bcf63464383ea19a2e2f9f397ff93e237ecbad97ea2b1d7342b2bfc5 \
     https://github.com/j551n-ncloud/vaultwarden-sm-tools/releases/download/vwsm-${VWSM_VERSION}/vwsm-linux-arm64 /vwsm
 # TARGETARCH is the processor type this image is built for
 FROM vwsm-${TARGETARCH} AS vwsm
