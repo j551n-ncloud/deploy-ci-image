@@ -1,3 +1,4 @@
+# syntax=docker/dockerfile:1
 # CI image for services/deploy's GitLab pipeline. Bakes in everything
 # .gitlab-ci.yml's before_script otherwise installs fresh on every job
 # (ansible-core, the pinned collections, git, openssh-client, the
@@ -10,6 +11,27 @@
 # ghcr.io/j551n-ncloud/deploy-ci-image. Bump a pin here, push, and the
 # next build carries it - no separate deploy-repo change needed unless
 # .gitlab-ci.yml's own use of these tools changes.
+
+# vwsm reads secrets from the Secrets Manager of a Vaultwarden fork
+# (github.com/j551n-ncloud/vaultwarden-sm-tools). services/deploy's
+# lookup plugin runs it on the controller, which is this image.
+#
+# The released program, one file without shared libraries. The build
+# stops if a download does not have the checksum written here. To
+# update: change VWSM_VERSION and both checksums, from SHA256SUMS of
+# the release.
+ARG VWSM_VERSION=0.1.0
+FROM scratch AS vwsm-amd64
+ARG VWSM_VERSION
+ADD --checksum=sha256:0daa373c817f08976eb48ebacc492e853f76f13582388c6fc6eb841e0f301187 \
+    https://github.com/j551n-ncloud/vaultwarden-sm-tools/releases/download/vwsm-${VWSM_VERSION}/vwsm-linux-amd64 /vwsm
+FROM scratch AS vwsm-arm64
+ARG VWSM_VERSION
+ADD --checksum=sha256:9dcf8eb1ec49f6d398b58c0189adc8c63117b062ffac4eae33587ee1bbfca075 \
+    https://github.com/j551n-ncloud/vaultwarden-sm-tools/releases/download/vwsm-${VWSM_VERSION}/vwsm-linux-arm64 /vwsm
+# TARGETARCH is the processor type this image is built for
+FROM vwsm-${TARGETARCH} AS vwsm
+
 FROM python:3.12-slim
 
 # git: only roles's detect-changes job needs it (git diff against
@@ -37,10 +59,13 @@ RUN ansible-galaxy collection install \
       "community.docker:>=3.10.0,<6.0.0" \
       "ansible.posix:>=1.5.0,<3.0.0"
 
+COPY --from=vwsm --chmod=0755 /vwsm /usr/local/bin/vwsm
+
 # Fails the build loudly if either pin resolved to something broken,
 # rather than finding out on the next real deploy.
 RUN ansible --version \
     && ansible-galaxy collection list \
     && git --version \
     && ssh -V \
-    && python3 -c "import requests, yaml"
+    && python3 -c "import requests, yaml" \
+    && vwsm --version
