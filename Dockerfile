@@ -1,3 +1,4 @@
+# syntax=docker/dockerfile:1
 # CI image for services/deploy's GitLab pipeline. Bakes in everything
 # .gitlab-ci.yml's before_script otherwise installs fresh on every job
 # (ansible-core, the pinned collections, git, openssh-client, the
@@ -13,30 +14,23 @@
 
 # vwsm reads secrets from the Secrets Manager of a Vaultwarden fork
 # (github.com/j551n-ncloud/vaultwarden-sm-tools). services/deploy's
-# lookup plugin runs it on the controller, which is this image. Built
-# from source at a pinned commit: the project publishes no binaries.
-# To update it, change VWSM_COMMIT. The Rust version is the one in
-# rust-toolchain.toml of the fork's server repository.
+# lookup plugin runs it on the controller, which is this image.
 #
-# bookworm, not the newest Debian: the binary then also runs on the
-# older C library, whichever Debian python:3.12-slim is built on.
-# Not cross-compiled: the arm64 build runs under emulation and takes
-# several minutes, and the build cache keeps it until the commit changes.
-FROM rust:1.100.1-slim-bookworm AS vwsm
-ARG VWSM_COMMIT=73cef3909da4e05a13583e768b1c5590d422667a
-RUN apt-get update -qq \
-    && apt-get install -y -qq --no-install-recommends git ca-certificates \
-    && rm -rf /var/lib/apt/lists/*
-# One of its dependencies comes from a git repository. Cargo's own git
-# client has hung on large repositories, the git program has not.
-ENV CARGO_NET_GIT_FETCH_WITH_CLI=true
-RUN git init -q /src \
-    && cd /src \
-    && git fetch -q --depth 1 https://github.com/j551n-ncloud/vaultwarden-sm-tools.git "$VWSM_COMMIT" \
-    && git checkout -q FETCH_HEAD \
-    && cd vwsm \
-    && cargo build --release --locked \
-    && ./target/release/vwsm --version
+# The released program, one file without shared libraries. The build
+# stops if a download does not have the checksum written here. To
+# update: change VWSM_VERSION and both checksums, from SHA256SUMS of
+# the release.
+ARG VWSM_VERSION=0.1.0
+FROM scratch AS vwsm-amd64
+ARG VWSM_VERSION
+ADD --checksum=sha256:0daa373c817f08976eb48ebacc492e853f76f13582388c6fc6eb841e0f301187 \
+    https://github.com/j551n-ncloud/vaultwarden-sm-tools/releases/download/vwsm-${VWSM_VERSION}/vwsm-linux-amd64 /vwsm
+FROM scratch AS vwsm-arm64
+ARG VWSM_VERSION
+ADD --checksum=sha256:9dcf8eb1ec49f6d398b58c0189adc8c63117b062ffac4eae33587ee1bbfca075 \
+    https://github.com/j551n-ncloud/vaultwarden-sm-tools/releases/download/vwsm-${VWSM_VERSION}/vwsm-linux-arm64 /vwsm
+# TARGETARCH is the processor type this image is built for
+FROM vwsm-${TARGETARCH} AS vwsm
 
 FROM python:3.12-slim
 
@@ -65,7 +59,7 @@ RUN ansible-galaxy collection install \
       "community.docker:>=3.10.0,<6.0.0" \
       "ansible.posix:>=1.5.0,<3.0.0"
 
-COPY --from=vwsm /src/vwsm/target/release/vwsm /usr/local/bin/vwsm
+COPY --from=vwsm --chmod=0755 /vwsm /usr/local/bin/vwsm
 
 # Fails the build loudly if either pin resolved to something broken,
 # rather than finding out on the next real deploy.
