@@ -25,8 +25,8 @@
 # of vaultwarden-sm-tools): it starts the official image and ours through
 # the docker CLI here and reads the SQLite file with node:sqlite. Copied
 # from the official image, since that test needs Node 24 and apk has an
-# older one; libstdc++ and libatomic are what that binary links against on
-# musl (the official node image installs both).
+# older one; libstdc++ and libatomic are the libraries that binary can
+# need on musl. The image is built for amd64 and arm64.
 #
 # Built by .github/workflows/build.yml and published to
 # ghcr.io/j551n-ncloud/build-ci-image. A separate package from
